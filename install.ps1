@@ -43,6 +43,7 @@ function Find-Program([string]$Name) {
     Get-Command $Name -CommandType Application -ErrorAction SilentlyContinue | Select-Object -First 1 -ExpandProperty Source
 }
 # Runs a program and returns its output as one string, '' when it fails. stderr is dropped.
+# Arguments must not contain double quotes: PowerShell 5.1 loses them on the way to the program.
 function Read-Output([string]$Program, [string[]]$Arguments) {
     if (-not $Program) { return '' }
     try { $out = & $Program @Arguments 2>$null } catch { return '' }
@@ -188,7 +189,7 @@ function Install-Python([string]$Arch) {
     }
     if (-not (Get-Python)) { Warn 'Install Python from https://www.python.org/downloads/ and tick "Add python.exe to PATH".' }
 }
-function Get-PythonPackages { $py = Get-Python; if ($py) { Read-Output $py @('-c', 'import yaml; from importlib.metadata import version; print(version("playwright"))') } else { '' } }
+function Get-PythonPackages { $py = Get-Python; if ($py) { Read-Output $py @('-c', "import yaml; from importlib.metadata import version; print(version('playwright'))") } else { '' } }
 
 function Get-GlobalRoot { Read-Output (Find-Program 'npm.cmd') @('root', '-g') }
 function Get-PackageVersion([string]$Name) {
@@ -320,7 +321,7 @@ if (-not $NoBrowser) {
 if (-not $NoPython -and (Get-Python)) {
     Step 'Python packages'
     $v = Get-PythonPackages
-    if ($v) { Ok "playwright $v, pyyaml" } else { Invoke-Shown (Get-Python) @('-m', 'pip', 'install', '--user', '--quiet', '--disable-pip-version-check', 'playwright', 'pyyaml') }
+    if ($v) { Ok "playwright $v, pyyaml" } else { Invoke-Shown (Get-Python) @('-m', 'pip', 'install', '--user', '--quiet', '--disable-pip-version-check', '--no-warn-script-location', 'playwright', 'pyyaml') }
 }
 
 Install-AiTools $Ai

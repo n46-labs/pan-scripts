@@ -51,8 +51,8 @@ jobs:
           set "PATH=C:\Windows\System32;C:\Windows;C:\Windows\System32\WindowsPowerShell\v1.0;C:\Program Files\PowerShell\7"
           ${{ matrix.shell }} -NoProfile -ExecutionPolicy Bypass -Command "Get-Content install.ps1 -Raw | Invoke-Expression; exit $LASTEXITCODE"
       - name: A new window with the default policy runs pan
-        shell: cmd
+        shell: powershell
         run: |
-          powershell -NoProfile -Command "[Environment]::GetEnvironmentVariable('Path','Machine') + ';' + [Environment]::GetEnvironmentVariable('Path','User')" > %TEMP%\path.txt
-          set /p PATH=<%TEMP%\path.txt
-          C:\Windows\System32\WindowsPowerShell\v1.0\powershell.exe -NoProfile -ExecutionPolicy Restricted -Command "pan --version; (Get-Command pan).Source; (Get-Command pan-test).Source; exit $LASTEXITCODE"
+          $env:Path = [Environment]::GetEnvironmentVariable('Path','Machine') + ';' + [Environment]::GetEnvironmentVariable('Path','User')
+          powershell.exe -NoProfile -ExecutionPolicy Restricted -Command 'pan --version; if ($LASTEXITCODE -ne 0) { exit 1 }; (Get-Command pan).Source; (Get-Command pan-test -ErrorAction Stop).Source'
+          exit $LASTEXITCODE
