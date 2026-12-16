@@ -24,6 +24,7 @@ $ProgressPreference = 'SilentlyContinue'
 
 $nodeMajor = 24
 $pythonVersion = '3.13.12'
+$installerMinutes = 8
 $registry = 'https://registry.npmjs.org'
 $cli = '@pan-stack/cli'
 $test = '@pan-stack/test'
@@ -143,7 +144,15 @@ function Invoke-Installer([string]$Url, [string]$Signer, [string[]]$Arguments, [
         if ($Sha256 -and (Get-Sha256 $file) -ne $Sha256) { Warn 'The download does not match its checksum.'; return $false }
         $signature = Get-AuthenticodeSignature -LiteralPath $file
         if ($signature.Status -ne 'Valid' -or $signature.SignerCertificate.Subject -notmatch $Signer) { Warn "The download is not signed by the expected publisher ($($signature.Status))."; return $false }
-        $process = Start-Process -FilePath $file -ArgumentList $Arguments -Wait -PassThru
+        # -Wait would also wait for programs the installer leaves running, and forever if it shows a hidden question.
+        $process = Start-Process -FilePath $file -ArgumentList $Arguments -PassThru
+        $null = $process.Handle # without it PowerShell 5.1 loses the exit code
+        if (-not $process.WaitForExit($installerMinutes * 60000)) {
+            & (Join-Path $env:SystemRoot 'System32\taskkill.exe') /PID $process.Id /T /F 2>&1 | Out-Null
+            Warn "The installer did not finish in $installerMinutes minutes and was stopped."
+            return $false
+        }
+        if ($process.ExitCode -ne 0) { Warn "The installer ended with code $($process.ExitCode)." }
         return $process.ExitCode -eq 0
     } finally { Remove-Item -LiteralPath $file -Force -ErrorAction SilentlyContinue }
 }
@@ -152,7 +161,7 @@ function Install-Git([string]$Arch) {
     $pattern = if ($Arch -eq 'arm64') { '^Git-[\d.]+-arm64\.exe$' } else { '^Git-[\d.]+-64-bit\.exe$' }
     $asset = $release.assets | Where-Object { $_.name -match $pattern } | Select-Object -First 1
     if ($asset) {
-        $done = Invoke-Installer $asset.browser_download_url 'Johannes Schindelin|Git for Windows' @('/VERYSILENT', '/NORESTART', '/NOCANCEL', '/SP-', '/CURRENTUSER') ([string]$asset.digest -replace '^sha256:', '')
+        $done = Invoke-Installer $asset.browser_download_url 'Johannes Schindelin|Git for Windows' @('/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART', '/NOCANCEL', '/SP-', '/CURRENTUSER') ([string]$asset.digest -replace '^sha256:', '')
         if ($done) { Update-Path; $cmd = Join-Path $env:LOCALAPPDATA 'Programs\Git\cmd'; if (Test-Path $cmd) { Add-UserPath $cmd } }
     }
     if (-not (Find-Program 'git')) { Warn 'Install Git from https://git-scm.com/download/win' }

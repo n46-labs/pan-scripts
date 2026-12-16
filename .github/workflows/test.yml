@@ -22,6 +22,7 @@ jobs:
         run: env -i HOME="$RUNNER_TEMP/home" PATH=/usr/bin:/bin ${{ runner.os == 'macOS' && 'zsh' || 'bash' }} -ic 'pan --version && command -v pan-test'
   windows:
     runs-on: windows-latest
+    timeout-minutes: 30
     strategy: { fail-fast: false, matrix: { shell: [powershell, pwsh] } }
     steps:
       - uses: actions/checkout@v5
@@ -31,6 +32,8 @@ jobs:
           Rename-Item 'C:\Program Files\nodejs' 'nodejs-off'
           Rename-Item 'C:\Program Files\Git' 'Git-off'
           Rename-Item C:\hostedtoolcache\windows\Python Python-off
+          # leftovers that tell the Git installer it is already installed
+          Remove-Item 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\Git_is1','HKLM:\SOFTWARE\GitForWindows' -Recurse -Force -ErrorAction SilentlyContinue
           foreach ($scope in 'Machine','User') {
             $p = ([Environment]::GetEnvironmentVariable('Path', $scope) -split ';' | Where-Object { $_ -and $_ -notmatch 'nodejs|\\Git\\|Python|\\npm|Strawberry|mingw|chocolatey|Miniconda' }) -join ';'
             [Environment]::SetEnvironmentVariable('Path', $p, $scope)
