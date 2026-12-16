@@ -1,0 +1,55 @@
+name: test
+on:
+  push:
+  pull_request:
+  schedule: [{ cron: '0 3 * * 1' }] # downloads change without a commit here
+  workflow_dispatch:
+permissions: { contents: read }
+jobs:
+  unix:
+    strategy: { fail-fast: false, matrix: { os: [ubuntu-latest, macos-latest] } }
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - if: runner.os == 'Linux'
+        run: shellcheck install.sh
+      - name: Install without Node.js on PATH
+        run: |
+          cat install.sh | env -i HOME="$RUNNER_TEMP/home" USER="$USER" CI=1 PATH=/usr/bin:/bin:/usr/sbin:/sbin bash -c 'mkdir -p "$HOME"; if command -v node >/dev/null; then sudo mv "$(command -v node)" /tmp/node-system; fi; bash'
+      - name: Run again (update)
+        run: cat install.sh | env -i HOME="$RUNNER_TEMP/home" USER="$USER" CI=1 PATH=/usr/bin:/bin:/usr/sbin:/sbin bash
+      - name: A new terminal finds pan
+        run: env -i HOME="$RUNNER_TEMP/home" PATH=/usr/bin:/bin ${{ runner.os == 'macOS' && 'zsh' || 'bash' }} -ic 'pan --version && command -v pan-test'
+  windows:
+    runs-on: windows-latest
+    strategy: { fail-fast: false, matrix: { shell: [powershell, pwsh] } }
+    steps:
+      - uses: actions/checkout@v4
+      - name: Make it look like a new computer (no Node.js, Python or Git)
+        shell: powershell
+        run: |
+          Rename-Item 'C:\Program Files\nodejs' 'nodejs-off'
+          Rename-Item 'C:\Program Files\Git' 'Git-off'
+          Rename-Item C:\hostedtoolcache\windows\Python Python-off
+          foreach ($scope in 'Machine','User') {
+            $p = ([Environment]::GetEnvironmentVariable('Path', $scope) -split ';' | Where-Object { $_ -and $_ -notmatch 'nodejs|\\Git\\|Python|\\npm|Strawberry|mingw|chocolatey|Miniconda' }) -join ';'
+            [Environment]::SetEnvironmentVariable('Path', $p, $scope)
+          }
+          Remove-Item "$env:APPDATA\npm" -Recurse -Force -ErrorAction SilentlyContinue
+          if (Test-Path C:\Windows\py.exe) { Rename-Item C:\Windows\py.exe py-off.exe }
+      - name: Install
+        shell: cmd
+        run: |
+          set "PATH=C:\Windows\System32;C:\Windows;C:\Windows\System32\WindowsPowerShell\v1.0;C:\Program Files\PowerShell\7"
+          ${{ matrix.shell }} -NoProfile -ExecutionPolicy Bypass -Command "Get-Content install.ps1 -Raw | Invoke-Expression; exit $LASTEXITCODE"
+      - name: Run again (update)
+        shell: cmd
+        run: |
+          set "PATH=C:\Windows\System32;C:\Windows;C:\Windows\System32\WindowsPowerShell\v1.0;C:\Program Files\PowerShell\7"
+          ${{ matrix.shell }} -NoProfile -ExecutionPolicy Bypass -Command "Get-Content install.ps1 -Raw | Invoke-Expression; exit $LASTEXITCODE"
+      - name: A new window with the default policy runs pan
+        shell: cmd
+        run: |
+          powershell -NoProfile -Command "[Environment]::GetEnvironmentVariable('Path','Machine') + ';' + [Environment]::GetEnvironmentVariable('Path','User')" > %TEMP%\path.txt
+          set /p PATH=<%TEMP%\path.txt
+          C:\Windows\System32\WindowsPowerShell\v1.0\powershell.exe -NoProfile -ExecutionPolicy Restricted -Command "pan --version; (Get-Command pan).Source; (Get-Command pan-test).Source; exit $LASTEXITCODE"
