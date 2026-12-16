@@ -213,8 +213,6 @@ function Install-Package([string]$Name) {
 # npm writes pan.cmd and pan.ps1. PowerShell prefers the .ps1, which its default policy refuses to run
 # ("running scripts is disabled on this system"). Without the .ps1 it uses pan.cmd, which always works.
 function Remove-BlockedShims {
-    $policy = Get-ExecutionPolicy
-    if ($policy -notin @('Restricted', 'AllSigned', 'Undefined')) { $userPolicy = Get-ExecutionPolicy -Scope CurrentUser; $machinePolicy = Get-ExecutionPolicy -Scope LocalMachine; if ($userPolicy -ne 'Undefined' -or $machinePolicy -ne 'Undefined') { return } }
     $prefix = Read-Output (Find-Program 'npm.cmd') @('prefix', '-g')
     foreach ($file in @((Join-Path $prefix 'pan.ps1'), (Join-Path $prefix 'pan-test.ps1'), (Join-Path $prefix 'pan-test-doc.ps1'), (Join-Path $nodeDir 'npm.ps1'), (Join-Path $nodeDir 'npx.ps1'), (Join-Path $nodeDir 'corepack.ps1'))) {
         Remove-Item -LiteralPath $file -Force -ErrorAction SilentlyContinue
