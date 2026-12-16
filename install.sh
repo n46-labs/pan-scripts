@@ -54,6 +54,7 @@ pkg_install() {
 # Adds a folder to PATH now and in the shell start-up files (once).
 add_path() {
   case ":$PATH:" in *":$1:"*) ;; *) PATH="$1:$PATH"; export PATH ;; esac
+  case ":$USER_PATH:" in *":$1:"*) return ;; esac # new terminals have it already
   local file line="export PATH=\"$1:\$PATH\""
   for file in "$HOME/.zshrc" "$HOME/.bashrc" "$HOME/.profile"; do
     case "$file" in
@@ -97,7 +98,7 @@ fix_npm_prefix() {
   local prefix
   prefix=$(npm prefix -g </dev/null 2>/dev/null)
   if [ -w "$prefix/lib/node_modules" ] || { [ ! -e "$prefix/lib/node_modules" ] && [ -w "$prefix" ]; }; then
-    case ":$PATH:" in *":$prefix/bin:"*) ;; *) add_path "$prefix/bin" ;; esac
+    add_path "$prefix/bin"
     return
   fi
   npm config set prefix "$HOME/.npm-global" </dev/null && mkdir -p "$HOME/.npm-global/lib" && add_path "$HOME/.npm-global/bin"
@@ -224,6 +225,7 @@ main() {
   case "$(uname -m)" in arm64 | aarch64) ARCH=arm64 ;; x86_64 | amd64) ARCH=x64 ;; *) echo "Unsupported processor: $(uname -m)" >&2; return 2 ;; esac
   # Rosetta: a translated shell on Apple silicon reports x86_64
   if [ "$OS" = darwin ] && [ "$(sysctl -n hw.optional.arm64 2>/dev/null)" = 1 ]; then ARCH=arm64; fi
+  USER_PATH=$PATH
   for dir in "$PAN_DIR/node/bin" "$HOME/.npm-global/bin" "$HOME/.local/bin" /opt/homebrew/bin /usr/local/bin; do
     [ -d "$dir" ] && case ":$PATH:" in *":$dir:"*) ;; *) PATH="$dir:$PATH" ;; esac
   done

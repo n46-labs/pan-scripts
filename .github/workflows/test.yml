@@ -10,12 +10,12 @@ jobs:
     strategy: { fail-fast: false, matrix: { os: [ubuntu-latest, macos-latest] } }
     runs-on: ${{ matrix.os }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
       - if: runner.os == 'Linux'
         run: shellcheck install.sh
       - name: Install without Node.js on PATH
         run: |
-          cat install.sh | env -i HOME="$RUNNER_TEMP/home" USER="$USER" CI=1 PATH=/usr/bin:/bin:/usr/sbin:/sbin bash -c 'mkdir -p "$HOME"; if command -v node >/dev/null; then sudo mv "$(command -v node)" /tmp/node-system; fi; bash'
+          cat install.sh | env -i HOME="$RUNNER_TEMP/home" USER="$USER" CI=1 PATH=/usr/bin:/bin:/usr/sbin:/sbin bash -c 'mkdir -p "$HOME"; sudo rm -f /usr/local/bin/node /opt/homebrew/bin/node /usr/bin/node; bash'
       - name: Run again (update)
         run: cat install.sh | env -i HOME="$RUNNER_TEMP/home" USER="$USER" CI=1 PATH=/usr/bin:/bin:/usr/sbin:/sbin bash
       - name: A new terminal finds pan
@@ -24,7 +24,7 @@ jobs:
     runs-on: windows-latest
     strategy: { fail-fast: false, matrix: { shell: [powershell, pwsh] } }
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
       - name: Make it look like a new computer (no Node.js, Python or Git)
         shell: powershell
         run: |
