@@ -290,6 +290,16 @@ foreach ($dir in @($npmDir, $nodeDir)) { if ((Test-Path $dir) -and ($env:Path -s
 if ($Check) { Show-Report; return (-not $script:failed) }
 
 Step "Node.js $nodeMajor or later"
+# nvm-windows users keep one Node.js manager. "nvm use" may ask for permission; when refused, Pan gets its own copy below.
+$nvm = if ($env:NVM_HOME) { Join-Path $env:NVM_HOME 'nvm.exe' } else { '' }
+if (-not (Test-Node) -and $nvm -and (Test-Path -LiteralPath $nvm)) {
+    $old = Get-NodeVersion
+    if ($old) { Warn "nvm uses Node.js $old. It switches to Node.js $nodeMajor; to go back: nvm use $old" }
+    Invoke-Shown $nvm @('install', "$nodeMajor")
+    Invoke-Shown $nvm @('use', "$nodeMajor")
+    if ($env:NVM_SYMLINK -and ($env:Path -split ';') -notcontains $env:NVM_SYMLINK) { $env:Path = "$env:NVM_SYMLINK;$env:Path" }
+    if (-not (Test-Node)) { Warn "nvm could not switch to Node.js $nodeMajor. Using a separate copy for Pan." }
+}
 if (Test-Node) { Ok "Node.js $(Get-NodeVersion)" }
 else {
     $old = Get-NodeVersion

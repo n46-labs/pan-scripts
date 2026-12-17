@@ -15,6 +15,7 @@ TEST=@pan-stack/test
 PAN_DIR="${PAN_HOME:-$HOME/.pan}"
 FAILED=0
 PATH_ADDED=0
+NVM=
 
 if [ -t 1 ]; then B=$'\033[1m'; G=$'\033[32m'; Y=$'\033[33m'; R=$'\033[31m'; N=$'\033[0m'; else B=; G=; Y=; R=; N=; fi
 step() { printf '\n%s%s%s\n' "$B" "$1" "$N"; }
@@ -55,6 +56,8 @@ pkg_install() {
 add_path() {
   case ":$PATH:" in *":$1:"*) ;; *) PATH="$1:$PATH"; export PATH ;; esac
   case ":$USER_PATH:" in *":$1:"*) return ;; esac # new terminals have it already
+  # nvm puts its default Node.js on PATH by itself; a fixed version folder here would block later nvm changes
+  if [ -n "$NVM" ]; then case "$1" in "$NVM_DIR"/*) grep -qs 'nvm\.sh' "$HOME/.zshrc" "$HOME/.bashrc" "$HOME/.bash_profile" "$HOME/.profile" "$HOME/.zprofile" && return ;; esac; fi
   local file line="export PATH=\"$1:\$PATH\""
   for file in "$HOME/.zshrc" "$HOME/.bashrc" "$HOME/.profile"; do
     case "$file" in
@@ -68,6 +71,35 @@ add_path() {
 sha256() { if have sha256sum; then sha256sum "$1" | cut -d' ' -f1; else shasum -a 256 "$1" | cut -d' ' -f1; fi; }
 
 node_major() { have node && node -p 'process.versions.node.split(".")[0]' 2>/dev/null </dev/null || echo 0; }
+
+# nvm users keep one Node.js manager: use it instead of adding a second Node.js next to it.
+find_nvm() {
+  local dir file
+  for dir in "${NVM_DIR:-}" "$HOME/.nvm" "${XDG_CONFIG_HOME:-$HOME/.config}/nvm"; do
+    [ -n "$dir" ] && [ -d "$dir" ] || continue
+    for file in "$dir/nvm.sh" /opt/homebrew/opt/nvm/nvm.sh /usr/local/opt/nvm/nvm.sh; do
+      if [ -s "$file" ]; then NVM_DIR=$dir; export NVM_DIR; NVM=$file; return 0; fi
+    done
+  done
+  return 1
+}
+# Loads nvm and makes sure new terminals get Node.js 24 or later. A newer default stays as it is.
+use_nvm() {
+  local major
+  set +u # nvm reads unset variables
+  # shellcheck disable=SC1090
+  . "$NVM" --no-use </dev/null || { set -u; return 1; }
+  major=$(nvm version default 2>/dev/null </dev/null | sed -n 's/^v\([0-9]*\).*/\1/p')
+  if [ "${major:-0}" -ge "$NODE_MAJOR" ]; then nvm use --silent default </dev/null
+  else
+    [ -z "$major" ] || warn "nvm default is Node.js $major. Node.js $NODE_MAJOR becomes the default; the old one stays: nvm use $major"
+    nvm install "$NODE_MAJOR" --no-progress </dev/null && nvm alias default "$NODE_MAJOR" >/dev/null </dev/null && nvm use --silent "$NODE_MAJOR" </dev/null
+  fi
+  major=$?
+  set -u
+  hash -r
+  [ "$major" = 0 ] && [ "$(node_major)" -ge "$NODE_MAJOR" ]
+}
 
 # Node.js goes to ~/.pan/node, for this user only: no administrator rights, no change to a Node.js you already have.
 install_node() {
@@ -229,12 +261,23 @@ main() {
   for dir in "$PAN_DIR/node/bin" "$HOME/.npm-global/bin" "$HOME/.local/bin" /opt/homebrew/bin /usr/local/bin; do
     [ -d "$dir" ] && case ":$PATH:" in *":$dir:"*) ;; *) PATH="$dir:$PATH" ;; esac
   done
+  # --check only looks: take the default version of nvm from its folder
+  if [ ! -x "$PAN_DIR/node/bin/node" ] && find_nvm && [ "$check" = 1 ]; then
+    dir=$(set +u; . "$NVM" --no-use </dev/null >/dev/null 2>&1; nvm which default 2>/dev/null </dev/null)
+    if [ -x "$dir" ]; then PATH="$(dirname "$dir"):$PATH"; fi
+  fi
   export PATH
   if [ "$check" = 1 ]; then report; return "$FAILED"; fi
 
   step "Node.js $NODE_MAJOR or later"
   local major; major=$(node_major)
-  if [ "$major" -ge "$NODE_MAJOR" ]; then ok "Node.js $(node -v </dev/null)"
+  if [ -n "$NVM" ]; then
+    if use_nvm; then ok "Node.js $(node -v </dev/null) from nvm (default: $(cat "$NVM_DIR/alias/default" 2>/dev/null))"
+    else NVM=; warn "nvm could not provide Node.js $NODE_MAJOR. Using a separate copy for Pan."; fi
+    major=$(node_major)
+  fi
+  if [ -n "$NVM" ]; then :
+  elif [ "$major" -ge "$NODE_MAJOR" ]; then ok "Node.js $(node -v </dev/null)"
   else
     [ "$major" = 0 ] || warn "Node.js $(node -v </dev/null) is too old for Pan. It stays installed; new terminals use the new one first."
     install_node && ok "Node.js $(node -v </dev/null) in $PAN_DIR/node"

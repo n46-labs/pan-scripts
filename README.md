@@ -26,7 +26,7 @@ The script installs what is missing and skips what you already have.
 
 | Item | Where it comes from |
 |---|---|
-| Node.js 24 | nodejs.org, checked against its published checksum, in `~/.pan/node` |
+| Node.js 24 | With nvm: `nvm install 24`, set as the default unless the default is already newer. Without nvm: nodejs.org, checked against its published checksum, in `~/.pan/node` |
 | Git | git-scm.com on Windows, Homebrew or Apple developer tools on macOS, your package manager on Linux |
 | Python 3.9 or later | python.org on Windows, the same sources as Git elsewhere |
 | Pan CLI and Pan Test | npm, always the latest version |
