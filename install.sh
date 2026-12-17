@@ -263,6 +263,7 @@ main() {
   done
   # --check only looks: take the default version of nvm from its folder
   if [ ! -x "$PAN_DIR/node/bin/node" ] && find_nvm && [ "$check" = 1 ]; then
+    # shellcheck disable=SC1090
     dir=$(set +u; . "$NVM" --no-use </dev/null >/dev/null 2>&1; nvm which default 2>/dev/null </dev/null)
     if [ -x "$dir" ]; then PATH="$(dirname "$dir"):$PATH"; fi
   fi
