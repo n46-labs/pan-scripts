@@ -15,6 +15,10 @@ param(
 # PowerShell 5.1 starts with TLS 1.0, which nodejs.org and GitHub refuse.
 [Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor [Net.SecurityProtocolType]::Tls12
 
+# npm, pan and node print UTF-8; PowerShell reads it in the old DOS code page and shows broken characters. Put back at the end.
+$panEncoding = $null
+try { $panEncoding = [Console]::OutputEncoding; [Console]::OutputEncoding = New-Object System.Text.UTF8Encoding $false } catch { $panEncoding = $null }
+
 # Its own scope: "irm | iex" must not change the caller's variables, and "exit" would close their window.
 $panOk = & {
 param($Check, $Ai, $NoPython, $NoBrowser, $NoSkills)
@@ -338,6 +342,9 @@ else { Write-Host 'Ready. ' -ForegroundColor Green -NoNewline }
 Write-Host "$(if ($script:pathAdded) { 'Open a new window, then try' } else { 'Try' }): pan --version"
 return (-not $script:failed)
 } $Check $Ai $NoPython $NoBrowser $NoSkills
+
+if ($panEncoding) { try { [Console]::OutputEncoding = $panEncoding } catch { } }
+Remove-Variable panEncoding -ErrorAction SilentlyContinue
 
 # For scripts that read it; nothing exits, so an interactive window stays open.
 $global:LASTEXITCODE = if (@($panOk)[-1]) { 0 } else { 1 }
