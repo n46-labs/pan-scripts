@@ -266,6 +266,8 @@ main() {
     step 'Python packages'
     if [ -n "$(py_packages)" ]; then ok "playwright $(py_packages), pyyaml"
     else
+      # Ubuntu and Debian ship Python without pip. Get it for this user only, so no administrator password is needed
+      python3 -m pip --version >/dev/null 2>&1 || curl -fsSL https://bootstrap.pypa.io/get-pip.py | python3 - --user --break-system-packages -q 2>/dev/null || warn 'pip is missing. Run: sudo apt-get install python3-pip'
       python3 -m pip install --user -q playwright pyyaml </dev/null 2>/dev/null || python3 -m pip install --user -q --break-system-packages playwright pyyaml </dev/null
     fi
   fi
