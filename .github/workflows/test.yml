@@ -1,8 +1,9 @@
 name: test
 on:
-  push:
-  pull_request:
-  schedule: [{ cron: '0 3 * * 1' }] # downloads change without a commit here
+  # tự chạy (push, pull_request, schedule) đã chuyển sang test-self-hosted.yml (máy Ubuntu tự host); tệp này chỉ còn chạy tay
+  # push:
+  # pull_request:
+  # schedule: [{ cron: '0 3 * * 1' }] # downloads change without a commit here
   workflow_dispatch:
 permissions: { contents: read }
 jobs:
