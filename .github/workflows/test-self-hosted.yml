@@ -7,7 +7,7 @@
 name: test-self-hosted
 on:
   push:
-  pull_request:
+  # KHÔNG nghe pull_request: repo công khai ⇒ PR từ fork của người lạ sẽ chạy mã trên máy TULM. PR thử bằng test.yml (chạy tay).
   schedule: [{ cron: '0 3 * * 1' }] # downloads change without a commit here
   workflow_dispatch:
 permissions: { contents: read }
