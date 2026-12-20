@@ -1,0 +1,69 @@
+{
+  "schema": 1,
+  "generatedAt": "2026-12-20T01:38:30.280Z",
+  "dsCommit": "ea358fe4",
+  "placeholder": {
+    "name": "Pan Starter Kit",
+    "kebab": "pan-starter-kit",
+    "snake": "pan_starter_kit",
+    "code": "PSK"
+  },
+  "kits": [
+    {
+      "id": "vi-auth",
+      "lang": "vi",
+      "template": "auth",
+      "file": "vi-auth.tgz",
+      "bytes": 54277,
+      "sha256": "a3227327d084c5df9f4ef629b9c03fb4aa4d2adedb9a4f7aa5c77d713fd23d20",
+      "parts": {
+        "design": "design-backoffice",
+        "ba": "ba",
+        "test": "test",
+        "sa": "sa"
+      }
+    },
+    {
+      "id": "vi-blank",
+      "lang": "vi",
+      "template": "blank",
+      "file": "vi-blank.tgz",
+      "bytes": 50022,
+      "sha256": "26ce0b72ca26e1853607668ed9c09dbecc3ebc488b0931ffba95938a2ce8cd7e",
+      "parts": {
+        "design": "design-backoffice",
+        "ba": "ba",
+        "test": "test",
+        "sa": "sa"
+      }
+    },
+    {
+      "id": "en-auth",
+      "lang": "en",
+      "template": "auth",
+      "file": "en-auth.tgz",
+      "bytes": 51514,
+      "sha256": "8fed027adc23b7de04ba012acdf8a6e2d59f512840177b61ec88f7f801062a0c",
+      "parts": {
+        "design": "design-backoffice",
+        "ba": "ba",
+        "test": "test",
+        "sa": "sa"
+      }
+    },
+    {
+      "id": "en-blank",
+      "lang": "en",
+      "template": "blank",
+      "file": "en-blank.tgz",
+      "bytes": 47191,
+      "sha256": "e89040c30d90cf39805494ea77c14ab563162562ee9e8844766f28de872eb62c",
+      "parts": {
+        "design": "design-backoffice",
+        "ba": "ba",
+        "test": "test",
+        "sa": "sa"
+      }
+    }
+  ]
+}

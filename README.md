@@ -75,6 +75,11 @@ npm uninstall -g @pan-stack/cli @pan-stack/test
 
 Then delete `~/.pan/node` and the two lines marked `# Pan` in your shell start-up file. On Windows, delete `%USERPROFILE%\.pan\node` and remove it from your user PATH.
 
+## Starter kits
+
+[`starter-kits/`](starter-kits/README.md) holds the sample content (YAML / Markdown) Pan Studio Desktop uses for
+**Create a project**: design, BA documents, tests and architecture, linked together, in Vietnamese and English.
+
 ## License
 
 NaNa Software. See LICENSE.txt.
