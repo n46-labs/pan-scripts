@@ -2,7 +2,7 @@
 // sinh bằng đúng bộ sinh của web (scripts/build-starter-kits.mjs). Chỉ có YAML / Markdown (thiết kế + BA + Test + SA).
 //
 // Desktop KHÔNG tải mã về chạy: tệp này nằm sẵn trong app, chỉ dữ liệu đi qua mạng (kiểm sha256 theo manifest). Mất mạng
-// thì dùng bản đã lưu (cache), chưa từng tải thì báo để người dùng chọn mẫu «Rỗng» (lệnh init có sẵn).
+// thì dùng bản đã lưu (cache), rồi bản đóng sẵn trong app (scripts/fetch-starter-kits.mjs).
 //
 // Mẫu viết với tên PLACEHOLDER (manifest.placeholder: «Pan Starter Kit», mã PSK) — applyKit thay bằng tên người dùng nhập,
 // đổi tên thư mục từng phần theo ô người dùng đặt và nối lại liên kết (.panba.yaml panui:, .pantest/.pansa ba:).
@@ -36,7 +36,7 @@ export function projectCode(appName, fallback = 'DUAN') {
 export function dirNameError(name) {
   const n = String(name ?? '')
   if (!n.trim()) return 'empty'
-  if (n !== n.trim() || /[<>:"/\\|?*\x00-\x1f]/.test(n) || /[. ]$/.test(n) || n === '.' || n === '..') return 'invalid'
+  if (n !== n.trim() || /[<>:"/\\|?*#\x00-\x1f]/.test(n) || /[. ]$/.test(n) || n === '.' || n === '..') return 'invalid'
   if (/^(con|prn|aux|nul|com\d|lpt\d)(\..*)?$/i.test(n)) return 'invalid'
   if (n.length > 80) return 'invalid'
   return null
@@ -74,10 +74,11 @@ export function checkTargets(parent, items) {
 const sha256 = buf => crypto.createHash('sha256').update(buf).digest('hex')
 
 /**
- * Lấy bộ mẫu `<lang>-<template>`: mạng trước (manifest + tgz, kiểm sha256), lỗi mạng thì bản đã lưu trong `cacheDir`.
+ * Lấy bộ mẫu `<lang>-<template>`: mạng trước (manifest + tgz, kiểm sha256), lỗi mạng thì bản đã lưu trong `cacheDir`,
+ * rồi bản đóng sẵn theo app `bundledDir`.
  * Trả `{ tgz: Buffer, manifest, kit, fromCache }`, không có bản nào ⇒ ném `STARTER_KIT_UNAVAILABLE`.
  */
-export async function loadKit({ lang, template, cacheDir, baseUrl = KIT_BASE_URL, fetchImpl = fetch, timeoutMs = 20_000 }) {
+export async function loadKit({ lang, template, cacheDir, bundledDir, baseUrl = KIT_BASE_URL, fetchImpl = fetch, timeoutMs = 20_000 }) {
   const id = `${lang}-${template}`
   const manifestFile = path.join(cacheDir, 'manifest.json')
   try {
@@ -100,13 +101,17 @@ export async function loadKit({ lang, template, cacheDir, baseUrl = KIT_BASE_URL
     fs.writeFileSync(manifestFile, JSON.stringify(manifest))
     return { tgz, manifest, kit, fromCache: false }
   } catch (error) {
-    try {
-      const manifest = JSON.parse(fs.readFileSync(manifestFile, 'utf8'))
-      const kit = manifest.kits.find(k => k.id === id)
-      const tgz = fs.readFileSync(path.join(cacheDir, kit.file))
-      if (sha256(tgz) === kit.sha256) return { tgz, manifest, kit, fromCache: true }
-    } catch {
-      // không có bản lưu
+    // Mất mạng: bản đã tải lần trước, rồi bản đóng sẵn trong app.
+    for (const dir of [cacheDir, bundledDir]) {
+      if (!dir) continue
+      try {
+        const manifest = JSON.parse(fs.readFileSync(path.join(dir, 'manifest.json'), 'utf8'))
+        const kit = manifest.kits.find(k => k.id === id)
+        const tgz = fs.readFileSync(path.join(dir, kit.file))
+        if (sha256(tgz) === kit.sha256) return { tgz, manifest, kit, fromCache: true }
+      } catch {
+        // không có bản ở đây
+      }
     }
     const e = new Error(`STARTER_KIT_UNAVAILABLE ${error?.message ?? error}`)
     e.code = 'STARTER_KIT_UNAVAILABLE'
@@ -117,12 +122,14 @@ export async function loadKit({ lang, template, cacheDir, baseUrl = KIT_BASE_URL
 /** Giải nén tgz vào thư mục tạm (tar có sẵn trên macOS, Linux, Windows 10+). */
 export function extractKit(tgz, tar = 'tar') {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'pan-starter-'))
-  const file = path.join(dir, 'kit.tgz')
-  fs.writeFileSync(file, tgz)
   const out = path.join(dir, 'kit')
   fs.mkdirSync(out)
-  const r = spawnSync(tar, ['-xzf', file, '-C', out], { windowsHide: true })
-  if (r.status !== 0) throw new Error(`STARTER_KIT_EXTRACT ${String(r.stderr || '').slice(-300)}`)
+  // Đưa gói qua stdin + cwd, không truyền đường dẫn: GNU tar (Git trên Windows) hiểu «C:\\…» là máy ở xa.
+  const r = spawnSync(tar, ['-xzf', '-'], { cwd: out, input: tgz, windowsHide: true })
+  if (r.status !== 0) {
+    fs.rmSync(dir, { recursive: true, force: true })
+    throw new Error(`STARTER_KIT_EXTRACT ${String(r.error?.message || r.stderr || '').slice(-300)}`)
+  }
   return { dir: out, cleanup: () => fs.rmSync(dir, { recursive: true, force: true }) }
 }
 
@@ -163,6 +170,28 @@ export function rewriteText(text, pairs, placeholderCode) {
   return out
 }
 
+/** Giá trị viết trần được trong YAML mà không đổi nghĩa (không dấu «: », « #», nháy, số, true / null…). */
+const plainSafe = v => /^[\p{L}./][\p{L}\p{M}\p{N} ._/()&,+—–-]*$/u.test(v) && !/\s$/.test(v) && !/^(true|false|null|yes|no|on|off|y|n)$/i.test(v)
+
+/** Như rewriteText nhưng cho tệp YAML: tên người dùng nhập có nháy, «: », « #»… vẫn ra YAML đúng. Bộ mẫu chỉ viết tên ở hai
+ *  dạng: trong nháy đơn, hoặc giá trị trần tới hết dòng — dạng sau thêm nháy kép khi cần. */
+export function rewriteYaml(text, pairs, placeholderCode) {
+  return text
+    .split('\n')
+    .map(line => {
+      if (rewriteText(line, pairs, placeholderCode) === line) return line
+      if (/^\s*#/.test(line)) return rewriteText(line, pairs, placeholderCode)
+      const quoted = line.replace(/'((?:[^']|'')*)'/g, (_m, v) => `'${rewriteText(v.replace(/''/g, "'"), pairs, placeholderCode).replace(/'/g, "''")}'`)
+      if (quoted !== line) return quoted
+      const m = /^(\s*(?:- )?[\w-]+: +)([^'"{[|>&*!#\s].*)$/.exec(line)
+      if (!m) return rewriteText(line, pairs, placeholderCode)
+      const value = rewriteText(m[2], pairs, placeholderCode)
+      // giá trị gốc đã không «trần thường» (vd có chú thích cuối dòng) mà không dính tên ⇒ giữ cách viết cũ
+      return plainSafe(value) || !plainSafe(m[2]) ? `${m[1]}${value}` : `${m[1]}${JSON.stringify(value)}`
+    })
+    .join('\n')
+}
+
 /** Đổi mã dự án trong từng đoạn đường dẫn (chỉ trọn từ, như nội dung). */
 export function rewritePath(rel, fromCode, toCode) {
   if (!fromCode || fromCode === toCode) return rel
@@ -188,21 +217,35 @@ export function applyKit({ kitDir, manifest, kit, parent, appName, dirs, reuse =
       // Mã dự án có cả trong TÊN thư mục / tệp (modules/PSK/SCR-PSK-001.md) — đổi theo, không thì pan ba check báo lệch.
       const to = path.join(dest, rewritePath(rel, manifest.placeholder.code, projectCode(appName)))
       fs.mkdirSync(path.dirname(to), { recursive: true })
-      if (TEXT_FILE.test(rel.split(path.sep).join('/'))) fs.writeFileSync(to, rewriteText(fs.readFileSync(file, 'utf8'), pairs, manifest.placeholder.code))
+      if (TEXT_FILE.test(rel.split(path.sep).join('/'))) fs.writeFileSync(to, (/\.ya?ml$/i.test(rel) ? rewriteYaml : rewriteText)(fs.readFileSync(file, 'utf8'), pairs, manifest.placeholder.code))
       else fs.copyFileSync(file, to)
     }
     created.push({ kind: part, root: dest })
+    // Không tạo kèm phần kia ⇒ bỏ liên kết của bộ mẫu, không để trỏ vào thư mục không có.
+    if ((part === 'test' || part === 'sa') && !dirs.ba) editConfig(dest, part, t => t.replace(/^ba:.*\n?/m, ''))
+    if (part === 'ba' && !dirs.design) editConfig(dest, 'ba', t => t.replace(/^design:[ \t]*\n(?:[ \t]+.*\n?)*/m, ''))
   }
   return created
 }
 
-/** Ghi / sửa dòng liên kết tới BA (`ba: ../<thư mục BA>`) của Test / SA / Handover — có thì thay, chưa có thì thêm. */
-export function linkToBa(dir, kind, baDir) {
+function editConfig(dir, kind, fn) {
+  const file = path.join(dir, KIND_CONFIG[kind])
+  if (!fs.existsSync(file)) return
+  const text = fs.readFileSync(file, 'utf8')
+  const next = fn(text)
+  if (next !== text) fs.writeFileSync(file, next)
+}
+
+/** Ghi / sửa dòng liên kết tới BA (`ba: ../<thư mục BA>`) của Test / SA / Handover — có thì thay, chưa có thì thêm.
+ *  `keep`: dự án có sẵn (dùng lại) đang nối tới một repo BA còn tồn tại ⇒ giữ nguyên liên kết của người dùng. */
+export function linkToBa(dir, kind, baDir, { keep = false } = {}) {
   const file = path.join(dir, KIND_CONFIG[kind])
   if (!fs.existsSync(file)) return
   const text = fs.readFileSync(file, 'utf8')
   const line = `ba: ../${baDir}`
-  const next = /^ba:.*$/m.test(text) ? text.replace(/^ba:.*$/m, line) : `${text.replace(/\n?$/, '\n')}${line}\n`
+  const now = /^ba:[ \t]*["']?(.+?)["']?[ \t]*(?:#.*)?$/m.exec(text)?.[1]
+  if (keep && now && fs.existsSync(path.join(path.resolve(dir, now), KIND_CONFIG.ba))) return
+  const next = /^ba:.*$/m.test(text) ? text.replace(/^ba:.*$/m, () => line) : `${text.replace(/\n?$/, '\n')}${line}\n`
   if (next !== text) fs.writeFileSync(file, next)
 }
 
@@ -213,8 +256,8 @@ export function linkBaToDesign(baRoot, designDir) {
   const text = fs.readFileSync(file, 'utf8')
   const rel = `../${designDir}/app.panui.yaml`
   if (text.includes(rel)) return
-  const next = /^design:\s*$/m.test(text)
-    ? text.replace(/^design:\s*$/m, `design:\n  - panui: ${rel}`)
+  const next = /^design:[ \t]*$/m.test(text)
+    ? text.replace(/^design:[ \t]*$/m, () => `design:\n  - panui: ${rel}`)
     : `${text.replace(/\n?$/, '\n')}design:\n  - panui: ${rel}\n`
   fs.writeFileSync(file, next)
 }
